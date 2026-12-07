@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 
-from datetime import datetime
 from io import StringIO
 import logging
 import queue
 import re
-import sys
 
 from lxml import etree
 from obspy import UTCDateTime
@@ -20,7 +18,17 @@ logger = logging.getLogger('obspy.seedlink')
 
 class MySeedlinkClient(EasySeedLinkClient):
     def __init__(self, server, streams, statefile, recover):
-        EasySeedLinkClient.__init__(self, server)
+        # obspy >= 1.4: EasySeedLinkClient creates SeedLinkConnection with
+        # timeout=None, which crashes in is_connected() on connect.
+        # Connect manually with an explicit timeout instead of autoconnect.
+        EasySeedLinkClient.__init__(self, server, autoconnect=False)
+        self.conn.timeout = 10
+        self.connect()
+        # Give the socket a read timeout so the blocking recv() inside
+        # collect() raises periodically and the shutdown event can be
+        # observed (otherwise the producer thread never exits).
+        if self.conn.socket is not None:
+            self.conn.socket.settimeout(5)
         self.selected_streams = []
         # get from server available streams
         self.stream_xml = self.get_info('STREAMS')
@@ -128,7 +136,7 @@ class MySeedlinkClient(EasySeedLinkClient):
         if channel not in self.selected_streams:
             return
 
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         endtime = trace.stats['endtime']
         sample_rate = trace.stats['sampling_rate']
 
@@ -147,7 +155,7 @@ class MySeedlinkClient(EasySeedLinkClient):
                     logger.info(msg)
                     self.show_too_old_packet_msg[channel] = False
 
-            if shutdown_event.isSet():
+            if shutdown_event.is_set():
                 logger.info("%s thread has catched *shutdown_event*" %
                             self.__class__.__name__)
                 self.stop_seedlink()
@@ -179,13 +187,18 @@ class MySeedlinkClient(EasySeedLinkClient):
                          self.queue_timeout)
             logger.error("Ignoring data !")
 
-        if shutdown_event.isSet():
+        if shutdown_event.is_set():
             logger.info("%s thread has catched *shutdown_event*" %
                         self.__class__.__name__)
             self.stop_seedlink()
 
+    def on_terminate(self):
+        """Collect loop ended (server END or terminate()). Exit cleanly."""
+        logger.info("%s seedlink connection terminated" %
+                    self.__class__.__name__)
+
     def on_seedlink_error(self):
-        logger.error("[%s] seedlink error." % datetime.utcnow())
+        logger.error("[%s] seedlink error." % datetime.now(timezone.utc))
 
     def stop_seedlink(self):
         # force packets indexes to be written on statefile
@@ -195,4 +208,8 @@ class MySeedlinkClient(EasySeedLinkClient):
         except SeedLinkException as e:
             logger.error(e)
         self.conn.close()
-        sys.exit(0)
+        # terminate the collect loop so the producer thread can exit
+        self.conn.terminate()
+        # do not let collect() try to reconnect after termination
+        self.conn.set_net_delay(0)
+        self.conn.set_net_timeout(0)

@@ -1,12 +1,10 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 
 import logging
-from queue import Queue
-import sys
 import threading
+from queue import Queue
 
 from obspy.clients.seedlink.seedlinkexception import SeedLinkException
-
 
 # default logger
 logger = logging.getLogger('threads')
@@ -22,7 +20,7 @@ lock = threading.Lock()
 class ProducerThread(threading.Thread):
     def __init__(self, group=None, target=None, name=None,
                  slclient=None, args=(), kwargs=None, verbose=None):
-        super(ProducerThread, self).__init__()
+        super().__init__()
         self.name = name
         try:
             self.slclient = slclient(args[0], args[1], args[2], args[3])
@@ -40,13 +38,12 @@ class ProducerThread(threading.Thread):
         logger.error("%s thread has called force_shutdown()" %
                      self.name)
         shutdown_event.set()
-        sys.exit(1)
 
 
 class ConsumerThread(threading.Thread):
     def __init__(self, group=None, target=None, name=None,
                  dbclient=None, args=(), kwargs=None, verbose=None):
-        super(ConsumerThread, self).__init__()
+        super().__init__()
         self.name = name
         try:
             self.dbclient = dbclient(args[0], args[1], args[2],
@@ -65,4 +62,3 @@ class ConsumerThread(threading.Thread):
         logger.error("%s thread has called force_shutdown()" %
                      self.name)
         shutdown_event.set()
-        sys.exit(1)

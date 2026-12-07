@@ -1,14 +1,15 @@
 #!/usr/bin/env python
-import geohash
 import logging
-from obspy.clients.fdsn import Client
+
+import geohash
 from obspy import UTCDateTime
+from obspy.clients.fdsn import Client
 
 # default logger
 logger = logging.getLogger('StationCoordInfo')
 
 
-class StationCoordInfo(object):
+class StationCoordInfo:
     def __init__(self, fdsn_server, streams):
         self.fdsn_server = fdsn_server
         self.streams = streams

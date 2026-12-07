@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sl2influxdb"
+version = "0.2.0"
+description = "Dump seedlink (seismological) time series into InfluxDB"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [
+    { name = "Marc Grunberg", email = "marc.grunberg@unistra.fr" },
+]
+dependencies = [
+    "influxdb-client>=1.50",
+    "obspy>=1.4,<2",
+    "python-geohash>=0.8.5,<0.9",
+    "lxml",
+]
+
+[project.scripts]
+seedlink2influxdb = "sl2influxdb.seedlink2influxdb:main"
+
+[tool.setuptools]
+packages = ["sl2influxdb"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

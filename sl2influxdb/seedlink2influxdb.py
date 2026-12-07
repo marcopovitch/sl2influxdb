@@ -4,14 +4,12 @@ import ast
 import logging
 import signal
 import sys
-import threading
 
 from sl2influxdb.delay import LatencyDelayInfluxDBExporter
 from sl2influxdb.seedlink import MySeedlinkClient
 from sl2influxdb.station import StationCoordInfo
 from sl2influxdb.threads import ConsumerThread, ProducerThread, shutdown_event
 from sl2influxdb.trace import TraceInfluxDBExporter
-
 
 # default logger
 logger = logging.getLogger('StationCoordInfo')
@@ -202,17 +200,12 @@ def main():
     c.start()
     d.start()
 
-    while True:
-        threads = threading.enumerate()
-        if len(threads) == 1:
-            break
-        for t in threads:
-            if t != threading.currentThread() and t.is_alive():
-                t.join(.1)
+    while not shutdown_event.is_set():
+        shutdown_event.wait(0.1)
 
-    d.join()
-    c.join()
     p.join()
+    c.join()
+    d.join()
 
 
 if __name__ == '__main__':

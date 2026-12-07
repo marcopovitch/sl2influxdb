@@ -1,17 +1,14 @@
 #!/usr/bin/env python
 
-from calendar import timegm
-from datetime import datetime
 import logging
 import queue
-import sys
+from calendar import timegm
+from datetime import datetime, timezone
 
 from obspy import UTCDateTime
 
 from sl2influxdb.influx import InfluxDBExporter
-from sl2influxdb.threads import q, shutdown_event, lock
-from sl2influxdb.threads import last_packet_time
-
+from sl2influxdb.threads import last_packet_time, lock, q, shutdown_event
 
 # default logger
 logger = logging.getLogger('TraceInfluxDBExporter')
@@ -21,12 +18,12 @@ class TraceInfluxDBExporter(InfluxDBExporter):
     def __init__(self, host, port,
                  dbname, user, pwd,
                  flushtime,
-                 dropdb=False,
-                 geohash={}):
-        super(TraceInfluxDBExporter, self).__init__(host, port,
+                 db_management,
+                 geohash=None):
+        super().__init__(host, port,
                                                     dbname, user, pwd,
                                                     flushtime,
-                                                    dropdb, geohash)
+                                                    db_management, geohash)
         logger.info('Flush time set to %d seconds' % self.flushtime)
 
     def make_stats(self, now):
@@ -62,7 +59,7 @@ class TraceInfluxDBExporter(InfluxDBExporter):
 
         Return True is data have been pushed.
         """
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         delta = trace.stats['delta']
         starttime = trace.stats['starttime']
         endtime = trace.stats['endtime']
@@ -81,7 +78,7 @@ class TraceInfluxDBExporter(InfluxDBExporter):
 
         # send data to influxdb if buffer is filled enough
         if len(self.data) > self.nb_data_max:
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc)
             self.make_stats(now)
             logger.debug("Data sent")
             try:
@@ -105,10 +102,10 @@ class TraceInfluxDBExporter(InfluxDBExporter):
                 trace = q.get(timeout=timeout)
             except queue.Empty:
                 # process queue before shutdown
-                if q.empty() and shutdown_event.isSet():
+                if q.empty() and shutdown_event.is_set():
                     logger.info("%s thread has caught *shutdown_event*" %
                                 self.__class__.__name__)
-                    sys.exit(0)
+                    return
 
                 wait_time += timeout
                 if wait_time > self.flushtime:
@@ -127,7 +124,7 @@ class TraceInfluxDBExporter(InfluxDBExporter):
                                     + '(bsize=%d/%d)'
                                     % (len(self.data), self.nb_data_max))
 
-                    now = datetime.utcnow()
+                    now = datetime.now(timezone.utc)
                     self.make_stats(now)
                     try:
                         self.send_points()
