@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 
-from io import StringIO
 import logging
 import queue
 import re
+from datetime import datetime, timezone
+from io import StringIO
 
 from lxml import etree
 from obspy import UTCDateTime

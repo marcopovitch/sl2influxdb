@@ -13,3 +13,7 @@ tt
 
 .DS_Store
 .vscode/settings.json
+
+*.egg-info/
+build/
+dist/

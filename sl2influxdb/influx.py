@@ -8,12 +8,12 @@ InfluxDB 2.x/3.x natively.
 
 import logging
 
+import requests.exceptions
 from influxdb_client import InfluxDBClient
 from influxdb_client.client.exceptions import InfluxDBError
 from influxdb_client.client.write_api import SYNCHRONOUS
 from influxdb_client.domain.dbrp_create import DBRPCreate
 from influxdb_client.service.dbr_ps_service import DBRPsService
-import requests.exceptions
 
 # default logger
 logger = logging.getLogger('InfluxDBClient')
@@ -24,7 +24,7 @@ ORG = 'sl2influxdb'
 RP_NAME = 'in_days'
 
 
-class InfluxDBExporter(object):
+class InfluxDBExporter:
     def __init__(self, host, port,
                  dbname, user, pwd,
                  flushtime,
@@ -160,4 +160,9 @@ class InfluxDBExporter(object):
     def run(self):
         pass
 
+
+def _retention_rules(days):
+    """Build bucket retention rules (InfluxDB 2.x/1.8 v2-compat)."""
     from influxdb_client.domain.bucket_retention_rules import BucketRetentionRules
+    return [BucketRetentionRules(
+        type='expire', every_seconds=days * 86400)]
