@@ -19,139 +19,200 @@
   "links": [],
   "panels": [
     {
-      "circleMaxSize": "20",
-      "circleMinSize": "10",
-      "colors": [
-        "rgba(34, 255, 0, 0.9)",
-        "rgba(255, 155, 0, 0.89)",
-        "rgba(255, 0, 0, 0.97)"
-      ],
-      "datasource": "influxdb",
-      "decimals": 0,
-      "editable": true,
-      "error": false,
-      "esMetric": "Count",
       "gridPos": {
-        "h": 37,
-        "w": 24,
+        "h": 31,
+        "w": 14,
         "x": 0,
         "y": 0
       },
-      "hideEmpty": false,
-      "hideZero": false,
       "id": 1,
-      "initialZoom": "5",
-      "links": [],
-      "locationData": "table",
-      "mapCenter": "custom",
-      "mapCenterLatitude": "45.7",
-      "mapCenterLongitude": "2",
-      "maxDataPoints": 1,
-      "minSpan": 12,
-      "mouseWheelZoom": false,
-      "repeat": "measure",
-      "scopedVars": {
-        "measure": {
-          "selected": true,
-          "text": "delay",
-          "value": "delay"
-        }
-      },
-      "showLegend": true,
-      "stickyLabels": true,
-      "tableLabel": "channel",
-      "tableQueryOptions": {
-        "geohashField": "geohash",
-        "labelField": "channel",
-        "latitudeField": "latitude",
-        "longitudeField": "longitude",
-        "metricField": "metric",
-        "queryType": "geohash"
-      },
       "targets": [
         {
-          "dsType": "influxdb",
-          "groupBy": [
-            {
-              "params": [
-                "auto"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "geohash"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "channel"
-              ],
-              "type": "tag"
-            }
-          ],
-          "measurement": "/^$measure$/",
-          "orderByTime": "ASC",
-          "policy": "default",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "P3C6603E967DC8568"
+          },
+          "format": "table",
+          "hide": false,
+          "query": "SELECT last(\"value\") AS \"metric\" FROM /^$measure$/ WHERE (\"geohash\" =~ /./) AND $timeFilter GROUP BY \"geohash\", \"channel\"",
+          "rawQuery": true,
           "refId": "A",
-          "resultFormat": "table",
-          "select": [
-            [
-              {
-                "params": [
-                  "value"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "mean"
-              },
-              {
-                "params": [
-                  "metric"
-                ],
-                "type": "alias"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "geohash",
-              "operator": "=~",
-              "value": "/./"
-            }
-          ]
+          "resultFormat": "table"
         }
       ],
-      "thresholds": "20,60",
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        }
+      ],
       "title": "$measure map",
-      "transparent": false,
-      "type": "grafana-worldmap-panel",
-      "unitPlural": "s",
-      "unitSingle": "",
-      "unitSingular": "s",
-      "valueName": "current"
+      "type": "geomap",
+      "options": {
+        "basemap": {
+          "config": {
+            "server": "topo"
+          },
+          "name": "Layer 0",
+          "tooltip": true,
+          "type": "esri-xyz"
+        },
+        "controls": {
+          "mouseWheelZoom": true,
+          "showAttribution": true,
+          "showDebug": false,
+          "showScale": true,
+          "showZoom": true
+        },
+        "layers": [
+          {
+            "name": "station",
+            "type": "markers",
+            "tooltip": true,
+            "location": {
+              "mode": "geohash",
+              "geohash": "geohash"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+               "color": {
+                "field": "metric",
+                "fixed": "dark-green"
+               },
+               "opacity": 0.8,
+               "size": {
+                "fixed": 12,
+                "max": 12,
+                "min": 12
+               },
+                "symbol": {
+                  "fixed": "img/icons/marker/triangle.svg",
+                  "mode": "fixed"
+                },
+                "text": {
+                  "fixed": "",
+                  "mode": "field"
+                },
+                "textConfig": {
+                  "fontSize": 12,
+                  "offsetX": 0,
+                  "offsetY": 0,
+                  "textAlign": "center",
+                  "textBaseline": "middle"
+                }
+              }
+            }
+          }
+        ],
+        "view": {
+          "id": "coords",
+          "lat": 46.5,
+          "lon": 2,
+          "zoom": 6.8
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "hideFrom": {
+              "legend": false,
+              "tooltip": false,
+              "viz": false
+            }
+          },
+          "decimals": 2,
+          "links": [
+            {
+              "dashUri": "db/single-trace",
+              "dashboard": "Single trace",
+              "includeVars": true,
+              "params": "",
+              "targetBlank": true,
+              "title": "single trace $channel",
+              "type": "dashboard",
+              "url": "/d/2KMIXzZiz/single-trace?var-channel=${__data.fields.channel}&refresh=5s"
+            }
+          ],
+          "mappings": [
+            {
+              "options": {
+                "null": {
+                  "color": "text",
+                  "index": 0,
+                  "text": "N/A"
+                }
+              },
+              "type": "value"
+            }
+          ],
+          "noValue": "N/A",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "dark-green",
+                "value": null
+              },
+              {
+                "color": "dark-yellow",
+                "value": 30
+              },
+              {
+                "color": "dark-orange",
+                "value": 60
+              },
+              {
+                "color": "dark-red",
+                "value": 300
+              },
+              {
+                "color": "dark-purple",
+                "value": 1800
+              },
+              {
+                "color": "#000000",
+                "value": 3600
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "interval": "30s",
+      "maxDataPoints": 1,
+      "description": "",
+      "hideTimeOverride": true,
+      "pluginVersion": "8.4.3",
+      "timeFrom": "1m",
+      "timeShift": "0s"
     }
   ],
   "refresh": "30s",
-  "schemaVersion": 16,
+  "schemaVersion": 39,
   "style": "dark",
   "tags": [],
   "templating": {
     "list": [
       {
-        "allValue": null,
         "current": {
+          "selected": false,
           "text": "delay",
           "value": "delay"
         },
-        "datasource": "influxdb",
-        "definition": "",
+        "definition": "SHOW MEASUREMENTS",
         "hide": 0,
         "includeAll": false,
-        "label": null,
         "multi": false,
         "name": "measure",
         "options": [],
@@ -160,11 +221,7 @@
         "regex": "/delay|latency/",
         "skipUrlSync": false,
         "sort": 1,
-        "tagValuesQuery": null,
-        "tags": [],
-        "tagsQuery": null,
-        "type": "query",
-        "useTags": false
+        "type": "query"
       }
     ]
   },

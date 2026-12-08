@@ -126,26 +126,26 @@
         },
         "layers": [
           {
+            "name": "station",
+            "type": "markers",
+            "tooltip": true,
+            "location": {
+              "mode": "geohash",
+              "geohash": "geohash"
+            },
             "config": {
               "showLegend": true,
               "style": {
-                "color": {
-                  "field": "metric",
-                  "fixed": "dark-green"
-                },
-                "opacity": 0.8,
-                "rotation": {
-                  "fixed": 0,
-                  "max": 360,
-                  "min": -360,
-                  "mode": "mod"
-                },
-                "size": {
-                  "field": "metric",
-                  "fixed": 5,
-                  "max": 15,
-                  "min": 10
-                },
+               "color": {
+                "field": "metric",
+                "fixed": "dark-green"
+               },
+               "opacity": 0.8,
+               "size": {
+                "fixed": 12,
+                "max": 12,
+                "min": 12
+               },
                 "symbol": {
                   "fixed": "img/icons/marker/triangle.svg",
                   "mode": "fixed"
@@ -162,16 +162,7 @@
                   "textBaseline": "middle"
                 }
               }
-            },
-            "location": {
-              "": {
-                "geohash": "geohash"
-              },
-              "mode": "geohash"
-            },
-            "name": "station",
-            "tooltip": true,
-            "type": "markers"
+            }
           }
         ],
         "view": {
@@ -188,62 +179,24 @@
             "type": "influxdb",
             "uid": "P3C6603E967DC8568"
           },
-          "groupBy": [
-            {
-              "params": [
-                "auto"
-              ],
-              "type": "time"
-            },
-            {
-              "params": [
-                "geohash"
-              ],
-              "type": "tag"
-            },
-            {
-              "params": [
-                "channel"
-              ],
-              "type": "tag"
-            }
-          ],
+          "format": "table",
           "hide": false,
-          "limit": "1",
-          "measurement": "/^$measure$/",
-          "orderByTime": "DESC",
-          "policy": "default",
-          "query": "SELECT last(\"value\") AS \"metric\" FROM /^$measure$/ WHERE (\"geohash\" =~ /./) AND $timeFilter GROUP BY time($__interval), \"geohash\", \"channel\"",
-          "rawQuery": false,
+          "query": "SELECT last(\"value\") AS \"metric\" FROM /^$measure$/ WHERE (\"geohash\" =~ /./) AND $timeFilter GROUP BY \"geohash\", \"channel\"",
+          "rawQuery": true,
           "refId": "A",
-          "resultFormat": "table",
-          "select": [
-            [
-              {
-                "params": [
-                  "value"
-                ],
-                "type": "field"
-              },
-              {
-                "params": [],
-                "type": "last"
-              },
-              {
-                "params": [
-                  "metric"
-                ],
-                "type": "alias"
-              }
-            ]
-          ],
-          "tags": [
-            {
-              "key": "geohash",
-              "operator": "=~",
-              "value": "/./"
-            }
-          ]
+          "resultFormat": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
         }
       ],
       "timeFrom": "1m",

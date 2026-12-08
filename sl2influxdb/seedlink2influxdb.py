@@ -8,7 +8,12 @@ import sys
 from sl2influxdb.delay import LatencyDelayInfluxDBExporter
 from sl2influxdb.seedlink import MySeedlinkClient
 from sl2influxdb.station import StationCoordInfo
-from sl2influxdb.threads import ConsumerThread, ProducerThread, shutdown_event
+from sl2influxdb.threads import (
+    ConsumerThread,
+    ProducerThread,
+    seed_last_packet_time,
+    shutdown_event,
+)
 from sl2influxdb.trace import TraceInfluxDBExporter
 
 # default logger
@@ -192,6 +197,20 @@ def main():
                        slclient=MySeedlinkClient,
                        args=(seedlink_url, mystreams,
                              statefile, recover))
+
+    # If a consumer thread could not build its InfluxDB client (e.g. the
+    # database server is unreachable), force_shutdown() was already called
+    # and the shutdown event is set: exit instead of starting broken threads.
+    if shutdown_event.is_set():
+        logger.critical("Shutting down: a thread failed to initialize.")
+        sys.exit(1)
+
+    # A selected channel that is offline never sends a trace, so it would
+    # never reach last_packet_time and the latency/delay exporter would stay
+    # silent about it. Register every selected channel with a packet dated
+    # one hour back: its delay/latency starts in the black threshold class
+    # and keeps growing until the first real packet.
+    seed_last_packet_time(p.slclient.selected_streams)
 
     #################
     # start threads #

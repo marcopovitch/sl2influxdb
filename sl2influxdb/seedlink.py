@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 
 import logging
+import os
 import queue
 import re
+import threading
+import time
 from datetime import datetime, timezone
 from io import StringIO
 
@@ -16,20 +19,52 @@ from sl2influxdb.threads import q, shutdown_event
 # default logger
 logger = logging.getLogger('obspy.seedlink')
 
+# Timeout for the TCP connect and the is_connected() check inside connect().
+# It must not stay in conn.timeout: obspy uses that same attribute as the
+# collect() deadline, so a 10 s value makes collect() return SLTERMINATE on
+# the first 10 s without a packet. obspy then waits netdly (30 s) before
+# reconnecting, which the next collect() abort cuts short: the stream never
+# comes back. _connect_with_timeout() confines the value to connect().
+SL_CONNECT_TIMEOUT = 10
+# Wait before re-entering the collect loop after it returned SLTERMINATE.
+# obspy paces its own reconnects with netdly (30 s default).
+SL_RESUBSCRIBE_DELAY = 5
+# A server that closes the link straight away must not be hammered: the wait
+# doubles up to this cap and resets once a link stayed up long enough.
+SL_RESUBSCRIBE_DELAY_MAX = 120
+SL_RESUBSCRIBE_STABLE = 300
+
+
+def _connect_with_timeout(conn, timeout):
+    """Make ``conn.connect`` the only place where ``conn.timeout`` is set.
+
+    obspy >= 1.4 creates the connection with ``timeout=None``, which crashes
+    in ``is_connected()`` during connect(), and the connection reconnects from
+    inside ``collect()``, so the connect path itself has to carry the timeout.
+    Setting it once for good would also bound ``collect()`` to that many
+    seconds without a packet; restoring None afterwards leaves streaming
+    uninterrupted while keeping a bounded TCP connect.
+    """
+    real_connect = conn.connect
+
+    def connect():
+        conn.timeout = timeout
+        try:
+            real_connect()
+        finally:
+            conn.timeout = None
+
+    return connect
+
 
 class MySeedlinkClient(EasySeedLinkClient):
     def __init__(self, server, streams, statefile, recover):
-        # obspy >= 1.4: EasySeedLinkClient creates SeedLinkConnection with
-        # timeout=None, which crashes in is_connected() on connect.
-        # Connect manually with an explicit timeout instead of autoconnect.
         EasySeedLinkClient.__init__(self, server, autoconnect=False)
-        self.conn.timeout = 10
+        # Give connect() a bounded timeout without turning it into the
+        # collect() deadline, then connect explicitly.
+        self.conn.connect = _connect_with_timeout(self.conn,
+                                                  SL_CONNECT_TIMEOUT)
         self.connect()
-        # Give the socket a read timeout so the blocking recv() inside
-        # collect() raises periodically and the shutdown event can be
-        # observed (otherwise the producer thread never exits).
-        if self.conn.socket is not None:
-            self.conn.socket.settimeout(5)
         self.selected_streams = []
         # get from server available streams
         self.stream_xml = self.get_info('STREAMS')
@@ -64,15 +99,83 @@ class MySeedlinkClient(EasySeedLinkClient):
         self.show_too_old_packet_msg = {}
 
         if self.recover:
-            self.conn.statefile = statefile
-            # recover last packet indexes from previous run
-            try:
-                self.conn.recover_state(statefile)
-            except SeedLinkException as e:
-                logger.error(e)
-            # prevent statefile to be overwitten each time a new packet
-            # arrives (take too much ressources)
+            if not os.path.exists(statefile) or os.path.getsize(statefile) == 0:
+                logger.info("No state file %s, starting fresh." % statefile)
+            else:
+                self.conn.statefile = statefile
+                # recover last packet indexes from previous run
+                try:
+                    self.conn.recover_state(statefile)
+                except SeedLinkException as e:
+                    logger.error(e)
+                # prevent statefile to be overwitten each time a new packet
+                # arrives (take too much ressources)
+                self.conn.statefile = None
+
+        self._stopped = False
+
+        # The producer thread spends its life blocked in socket.recv() inside
+        # collect(), so shutdown_event alone is never observed: closing the
+        # link from here is what lets collect() return and the thread exit.
+        threading.Thread(target=self._watch_shutdown, daemon=True,
+                         name='seedlink-shutdown').start()
+
+    def _watch_shutdown(self):
+        shutdown_event.wait()
+        logger.info("%s thread has catched *shutdown_event*" %
+                    self.__class__.__name__)
+        self._save_state()
+        self.stop_seedlink()
+
+    def _save_state(self):
+        """Persist packet indexes.
+
+        obspy >= 1.5 opens ``conn.statefile`` instead of its argument, so the
+        attribute has to be set for the duration of the call.
+        """
+        if not self.recover:
+            return
+        if not any(stream.btime is not None
+                   for stream in (self.conn.streams or [])):
+            # Nothing received yet: an empty state file only makes the next
+            # run fail its recovery instead of starting fresh.
+            return
+        self.conn.statefile = self.statefile
+        try:
+            self.conn.save_state(self.statefile)
+        except (SeedLinkException, OSError) as e:
+            logger.error("Cannot save state file: %s" % e)
+        finally:
             self.conn.statefile = None
+
+    def run(self):
+        """Stream until shutdown; a terminated link never ends ingestion.
+
+        ``EasySeedLinkClient.run()`` returns on the first SLTERMINATE, which
+        would leave the producer thread dead, the container up and no data
+        flowing at all. Re-entering the collect loop makes obspy reconnect and
+        re-send the stream chain it already holds.
+        """
+        delay = SL_RESUBSCRIBE_DELAY
+        while not shutdown_event.is_set():
+            started = time.monotonic()
+            try:
+                EasySeedLinkClient.run(self)
+            except SeedLinkException as e:
+                logger.error("SeedLink error: %s" % e)
+            except Exception:
+                logger.exception("unexpected error in SeedLink collect loop")
+            if shutdown_event.is_set():
+                break
+            if time.monotonic() - started >= SL_RESUBSCRIBE_STABLE:
+                delay = SL_RESUBSCRIBE_DELAY
+            else:
+                delay = min(SL_RESUBSCRIBE_DELAY_MAX, delay * 2)
+            logger.warning("SeedLink collect loop ended, resubscribing in %d s"
+                           % delay)
+            shutdown_event.wait(delay)
+        logger.info("%s seedlink producer stopped"
+                    % self.__class__.__name__)
 
     def get_stream_info(self):
         """Parse xml stream info returned by server."""
@@ -188,29 +291,32 @@ class MySeedlinkClient(EasySeedLinkClient):
                          self.queue_timeout)
             logger.error("Ignoring data !")
 
-        if shutdown_event.is_set():
-            logger.info("%s thread has catched *shutdown_event*" %
-                        self.__class__.__name__)
-            self.stop_seedlink()
-
     def on_terminate(self):
-        """Collect loop ended (server END or terminate()). Exit cleanly."""
-        logger.info("%s seedlink connection terminated" %
-                    self.__class__.__name__)
+        """Collect loop returned SLTERMINATE (server END or close()).
+
+        Not fatal: run() re-subscribes. The sequence numbers live in the
+        connection's stream chain, which survives the disconnect, so they are
+        still worth persisting here.
+        """
+        logger.warning("[%s] SeedLink collect loop terminated" %
+                       datetime.now(timezone.utc))
+        self._save_state()
 
     def on_seedlink_error(self):
         logger.error("[%s] seedlink error." % datetime.now(timezone.utc))
 
     def stop_seedlink(self):
-        # force packets indexes to be written on statefile
-        self.conn.statefile = self.statefile
-        try:
-            self.conn.save_state(self.statefile)
-        except SeedLinkException as e:
-            logger.error(e)
-        self.conn.close()
-        # terminate the collect loop so the producer thread can exit
+        """Persist packet indexes and end the collect loop. Idempotent."""
+        if self._stopped:
+            return
+        self._stopped = True
+        # ask collect() to stop at the next complete packet and keep it from
+        # reconnecting while we shut down
         self.conn.terminate()
-        # do not let collect() try to reconnect after termination
         self.conn.set_net_delay(0)
         self.conn.set_net_timeout(0)
+        # packet indexes are still intact here; obspy's own close() would
+        # disconnect() first and then write the emptied state over them
+        self._save_state()
+        # unblock the recv() that keeps collect() busy
+        self.conn.close()
