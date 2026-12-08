@@ -17,3 +17,5 @@ tt
 *.egg-info/
 build/
 dist/
+
+UPDATE_PLAN.md
