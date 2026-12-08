@@ -48,8 +48,8 @@ services:
     environment:
       - INFLUXDB_PORT_8086_TCP_ADDR=influxdb
       - INFLUXDB_PORT_8086_TCP_PORT=8086
-      - SEEDLINK_SERVER=10.0.1.36
-      - FDSN_WS_STATION_SERVER=http://10.0.1.36:8080
+      - SEEDLINK_SERVER=10.90.30.115
+      - FDSN_WS_STATION_SERVER=http://10.90.30.115:8080
       # do not put space into SEEDLINK_STREAMS string !
       - SEEDLINK_STREAMS=[('1T','.*','HHZ','.*'),('QM','.*','HHZ','.*'),('MT','.*','(HHZ|DHZ)','.*'),('FR','.*','(HHZ|EHZ|ELZ)','.*'),('AM','.*','(SHZ|EHZ)','.*'),('ND','.*','HHZ','.*'),('CL','.*','HHZ','.*'),('FR','.*','SHZ',''),('RA','.*','HNZ','00'),('RD','.*','BHZ','.*'),('G','.*','BHZ','.*'),('XX','.*','BHZ','.*'),('(SZ|RT|IG|RG)','.*','.*Z','.*')]
       - DB_NAME=eost
@@ -99,7 +99,7 @@ services:
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=admin
-      - GF_INSTALL_PLUGINS=grafana-worldmap-panel,neocat-cal-heatmap-panel
+      - GF_INSTALL_PLUGINS=
 
 
   rshakegrafana:
@@ -119,7 +119,7 @@ services:
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=admin
-      - GF_INSTALL_PLUGINS=grafana-worldmap-panel,neocat-cal-heatmap-panel
+      - GF_INSTALL_PLUGINS=
 
 #---------------------------
 

@@ -13,7 +13,7 @@ authors = [
     { name = "Marc Grunberg", email = "marc.grunberg@unistra.fr" },
 ]
 dependencies = [
-    "influxdb-client>=1.50",
+    "influxdb>=1.0",
     "obspy>=1.4,<2",
     "python-geohash>=0.8.5,<0.9",
     "lxml",

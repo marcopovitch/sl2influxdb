@@ -1,114 +1,77 @@
 {
   "title": "Delay/Latency Table",
   "tags": [],
-  "style": "dark",
   "timezone": "browser",
   "editable": true,
   "graphTooltip": 0,
-  "hideControls": false,
   "time": {
     "from": "now-5m",
     "to": "now"
   },
-  "timepicker": {
-    "refresh_intervals": [
-      "5s",
-      "10s",
-      "30s",
-      "1m",
-      "5m",
-      "15m",
-      "30m",
-      "1h",
-      "2h",
-      "1d"
-    ],
-    "time_options": [
-      "5m",
-      "15m",
-      "1h",
-      "6h",
-      "12h",
-      "24h",
-      "2d",
-      "7d",
-      "30d"
-    ]
-  },
   "templating": {
     "list": [
       {
-        "allValue": null,
         "current": {
+          "selected": false,
           "text": "delay",
           "value": "delay"
         },
-        "datasource": "influxdb",
+        "definition": "SHOW MEASUREMENTS",
         "hide": 0,
         "includeAll": false,
-        "label": null,
         "multi": false,
         "name": "metric",
         "options": [],
         "query": "SHOW MEASUREMENTS",
         "refresh": 1,
         "regex": "/(delay|latency)/",
+        "skipUrlSync": false,
         "sort": 1,
-        "tagValuesQuery": "",
-        "tags": [],
-        "tagsQuery": "",
-        "type": "query",
-        "useTags": false
+        "type": "query"
       },
       {
-        "allValue": null,
+        "allValue": ".*",
         "current": {
+          "selected": false,
+          "text": "All",
           "value": [
             "$__all"
-          ],
-          "text": "All"
+          ]
         },
-        "datasource": "influxdb",
+        "definition": "SHOW TAG VALUES WITH KEY = \"channel\"",
         "hide": 0,
         "includeAll": true,
-        "label": null,
         "multi": true,
         "name": "network",
         "options": [],
         "query": "SHOW TAG VALUES WITH KEY = \"channel\"",
         "refresh": 1,
         "regex": "/(^[A-Z0-9]*)/",
+        "skipUrlSync": false,
         "sort": 1,
-        "tagValuesQuery": "",
-        "tags": [],
-        "tagsQuery": "",
-        "type": "query",
-        "useTags": false
+        "type": "query"
       },
       {
-        "allValue": null,
+        "allValue": ".*",
         "current": {
+          "selected": false,
+          "text": "All",
           "value": [
             "$__all"
-          ],
-          "text": "All"
+          ]
         },
-        "datasource": "influxdb",
+        "definition": "SHOW TAG VALUES WITH KEY = \"channel\" WHERE channel =~ /^($network)\\..*/",
         "hide": 0,
         "includeAll": true,
-        "label": null,
         "multi": true,
         "name": "channel",
         "options": [],
-        "query": "SHOW TAG VALUES WITH KEY = \"channel\"  WHERE channel =~ /^($network)\\..*/",
+        "query": "SHOW TAG VALUES WITH KEY = \"channel\" WHERE channel =~ /^($network)\\..*/",
         "refresh": 1,
         "regex": "",
+        "skipUrlSync": false,
         "sort": 1,
-        "tagValuesQuery": "",
-        "tags": [],
-        "tagsQuery": "",
-        "type": "query",
-        "useTags": false
+        "type": "query"
       }
     ]
   },
@@ -116,135 +79,130 @@
     "list": []
   },
   "refresh": "30s",
-  "schemaVersion": 14,
+  "schemaVersion": 39,
   "version": 10,
   "links": [],
   "gnetId": null,
-  "rows": [
+  "panels": [
     {
-      "title": "Dashboard Row",
-      "panels": [
+      "id": 1,
+      "type": "table",
+      "title": "$metric by channel",
+      "description": "scqcv clone for latency and delay",
+      "gridPos": {
+        "h": 20,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
         {
-          "columns": [],
-          "description": "scqcv clone for latency and delay",
-          "fontSize": "100%",
-          "hideTimeOverride": false,
-          "id": 1,
-          "interval": "",
-          "links": [],
-          "minSpan": 3,
-          "pageSize": null,
-          "scroll": true,
-          "showHeader": true,
-          "sort": {
-            "col": 2,
-            "desc": true
+          "datasource": {
+            "type": "influxdb",
+            "uid": "P3C6603E967DC8568"
           },
-          "span": 3,
-          "styles": [
-            {
-              "colorMode": null,
-              "colors": [
-                "rgba(245, 54, 54, 0.9)",
-                "rgba(237, 129, 40, 0.89)",
-                "rgba(50, 172, 45, 0.97)"
-              ],
-              "dateFormat": "YYYY-MM-DD HH:mm:ss",
-              "decimals": 2,
-              "pattern": "Time",
-              "thresholds": [],
-              "type": "hidden",
-              "unit": "short"
-            },
-            {
-              "colorMode": "cell",
-              "colors": [
-                "rgb(54, 245, 72)",
-                "rgba(237, 129, 40, 0.89)",
-                "rgb(172, 45, 45)"
-              ],
-              "dateFormat": "YYYY-MM-DD HH:mm:ss",
-              "decimals": 1,
-              "pattern": "/(delay|latency)/",
-              "thresholds": [
-                "30",
-                "60"
-              ],
-              "type": "number",
-              "unit": "dtdurations"
-            }
-          ],
-          "targets": [
-            {
-              "dsType": "influxdb",
-              "groupBy": [
-                {
-                  "params": [
-                    "24h"
-                  ],
-                  "type": "time"
-                },
-                {
-                  "params": [
-                    "channel"
-                  ],
-                  "type": "tag"
-                },
-                {
-                  "params": [
-                    "null"
-                  ],
-                  "type": "fill"
-                }
-              ],
-              "measurement": "/^$metric$/",
-              "policy": "default",
-              "query": "SELECT last(\"value\") AS \"delay\" FROM \"delay\" WHERE $timeFilter GROUP BY time(24h), \"channel\" fill(null)",
-              "rawQuery": false,
-              "refId": "A",
-              "resultFormat": "table",
-              "select": [
-                [
-                  {
-                    "params": [
-                      "value"
-                    ],
-                    "type": "field"
-                  },
-                  {
-                    "params": [],
-                    "type": "last"
-                  },
-                  {
-                    "params": [
-                      "$metric"
-                    ],
-                    "type": "alias"
-                  }
-                ]
-              ],
-              "tags": [
-                {
-                  "key": "channel",
-                  "operator": "=~",
-                  "value": "/^$channel$/"
-                }
-              ]
-            }
-          ],
-          "title": "",
-          "transform": "table",
-          "transparent": false,
-          "type": "table"
+          "format": "table",
+          "query": "SELECT last(\"value\") AS \"Value\" FROM /^$metric$/ WHERE \"channel\" =~ /^($channel)$/ AND \"channel\" =~ /^($network)\\..*/ AND $timeFilter GROUP BY \"channel\"",
+          "rawQuery": true,
+          "refId": "A"
         }
       ],
-      "showTitle": false,
-      "titleSize": "h6",
-      "height": 866,
-      "repeat": null,
-      "repeatRowId": null,
-      "repeatIteration": null,
-      "collapse": false
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 1,
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 30
+              },
+              {
+                "color": "red",
+                "value": 60
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Value"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "countRows": false,
+          "fields": "",
+          "enablePagination": true
+        }
+      },
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "Time": 2,
+              "Value": 1,
+              "channel": 0
+            },
+            "renameByName": {
+              "Value": "Value",
+              "channel": "Channel"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Value",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "interval": ""
     }
   ]
 }
