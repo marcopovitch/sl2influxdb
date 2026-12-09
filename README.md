@@ -1,10 +1,23 @@
 # Seedlink to InfluxDB
 
-Dump seedlink (seismological) time series into [InfluxDB](https://influxdata.com). Use
-[Grafana](http://grafana.org) to plot waveforms, real time latency delay, etc. Maps uses
-the grafana [worldmap-panel plugin](https://github.com/grafana/worldmap-panel).
+Dump SeedLink (seismological) time series into [InfluxDB](https://influxdata.com) and
+plot them with [Grafana](http://grafana.org): waveforms, real-time latency and delay,
+station maps (Grafana's built-in geomap panel), etc.
 
-Dockerfile, docker-compose.yml are available [here](#using-docker).
+The exporter runs against InfluxDB 1.x (1.8 in the bundled compose file) and keeps
+streaming across SeedLink disconnections: the collect loop re-subscribes and reuses the
+stream chain it already holds.
+
+A `Dockerfile` and a `docker-compose.yml` are available [here](#using-docker).
+
+## Workflow
+
+![Detailed swimlane workflow: orchestration, SeedLink collection, trace and latency/delay export, InfluxDB storage, Grafana, recovery and shutdown](img/workflow-detail.svg)
+
+Detailed runtime workflow in the classic light theme: startup, streaming, export,
+offline-channel seeding, recovery and shutdown. A compact macro overview is available
+in [img/workflow-overview.svg](img/workflow-overview.svg). Generated from the source at
+commit `cf79844`.
 
 ## Install
 
@@ -12,32 +25,45 @@ Dockerfile, docker-compose.yml are available [here](#using-docker).
 pip install .
 ```
 
+Requires Python >= 3.9.
+
 ## Usage
 
 ```bash
-~$ seedlink2influxdb -help
-Usage: seedlink2influxdb [options]
+~$ seedlink2influxdb --help
+usage: seedlink2influxdb [-h] [--dbserver DBSERVER] [--dbport DBPORT]
+                         [--slserver SLSERVER] [--slport SLPORT]
+                         [--fdsnserver FDSNSERVER] [--streams STREAMS]
+                         [--flushtime FLUSHTIME] [--db DB] [--dropdb]
+                         [--keep KEEP] [--recover] [-v]
 
-Options:
+options:
   -h, --help            show this help message and exit
-  --dbserver=DBSERVER   InfluxDB server name
-  --dbport=DBPORT       InfluxDB server port
-  --slserver=SLSERVER   seedlink server name
-  --slport=SLPORT       seedlink server port
-  --fdsnserver=FDSN_SERVER[:PORT]
+  --dbserver DBSERVER   InfluxDB server name
+  --dbport DBPORT       InfluxDB server port
+  --slserver SLSERVER   seedlink server name
+  --slport SLPORT       seedlink server port
+  --fdsnserver FDSNSERVER
                         fdsn station server name
-  --streams=STREAMS     streams to fetch (regexp): [('.*','.*','.*Z','.*')]
-  --flushtime=NUMBER    when to force the data flush to influxdb
-  --db=DBNAME           InfluxDB name to use
+  --streams STREAMS     streams to fetch (regexp): [('.*','.*','.*Z','.*')]
+  --flushtime FLUSHTIME
+                        when to force the data flush to influxdb
+  --db DB               InfluxDB name to use
   --dropdb              [WARNING] drop previous database !
-  --keep=NUMBER         how many days to keep data
+  --keep KEEP           how many days to keep data
   --recover             use seedlink statefile to save/get streams from last
+                        run
+  -v, --verbose         Can be supplied multiple time to increase verbosity
+                        (default: ERROR).
 ```
 
-Example :
+`--streams` takes a Python literal: a list of `(network, station, channel, location)`
+regular expressions, e.g. `[('FR','.*','(HHZ|EHZ|ELZ)','.*')]`.
+
+Example:
 
 ```bash
-seedlink2influxdb
+seedlink2influxdb \
     --dbserver localhost \
     --dbport 8086 \
     --slserver rtserve.resif.fr \
@@ -48,21 +74,34 @@ seedlink2influxdb
 
 > **Note**
 >
-> Fdsnserver request (`--fdsnserver` option) is optional. It is only used and performed
-> at the begining and *could be slow* (if too much stations info are requested) ! Data
-> collected are only used to get station coordinates and are converted to geohash,
-> needed to plot measurements on a map.
+> `--fdsnserver` is optional. It is queried once at startup and *can be slow* when the
+> server exposes many stations. The coordinates are only used to compute a geohash per
+> channel, needed to plot measurements on a map.
+
+> **Note**
+>
+> Verbosity: default `ERROR`, `-v` `WARNING`, `-vv` `INFO`, `-vvv` `DEBUG`.
+
+### Offline channels
+
+Latency and delay are computed for every channel selected by `--streams`, even those
+that never send a packet. At startup each selected channel is registered as if its last
+packet was received one hour earlier: unreachable stations therefore appear immediately
+in the worst (black) latency class and keep degrading until their first real packet
+arrives.
+
+### Shutdown
+
+`SIGINT`/`SIGTERM` save the SeedLink state (with `--recover`) and close the connection
+cleanly. Restarting with `--recover` resumes from the saved packet indexes.
 
 ## Screenshot
 
-### Delay/Latency
+### Delay/Latency geomap
 
-Map plugin|Geomap plugin
---------- | ------------
-<img src="https://cloud.githubusercontent.com/assets/4367036/22286118/6a4fa65e-e2ee-11e6-93ae-ae1b4f68a7a2.png" width="350"> | <img src="https://user-images.githubusercontent.com/4367036/157223621-29a7d92b-4c7d-40be-8fce-c8a2794e1b8a.png" width="350">
+<img src="https://user-images.githubusercontent.com/4367036/157223621-29a7d92b-4c7d-40be-8fce-c8a2794e1b8a.png" width="350">
 
-
-### Dealy Latency board
+### Delay/Latency board
 
 <img src="https://user-images.githubusercontent.com/4367036/157223937-fce074a2-2500-4f63-b5e7-7adb0342d12e.jpg" width="350">
 
@@ -73,129 +112,147 @@ Map plugin|Geomap plugin
 ### Traces for multiple stations
 <img src="https://user-images.githubusercontent.com/4367036/157225061-275e1f09-5ed6-48bb-95d8-7e7b1ce2f0db.png" width="350">
 
-
 ## InfluxDB
 
-InluxDB data representation (measurements, tags, fields, timestamps).
+Exported measurements:
 
-Measurements:
-
-* **queue**: internal messages producer queue (seedlink thread) and consumer queue (influxdb exporter thread)
+* **queue**: internal messages producer queue (SeedLink thread) and consumer queue
+  (InfluxDB exporter thread)
   * tags
     * **type**=(consumer|producer)
   * field
     * **size**=queue size
   * timestamp
-* **count** : amplitude in count (waveforms)
+* **count**: amplitude in count (waveforms)
   * tags
     * **channel** = channel name (eg. FR.WLS.00.HHZ)
   * field
     * **value** = amplitude
   * timestamp
-* **latency** : seedlink packet propagation time from station to datacenter
+* **latency**: SeedLink packet propagation time from station to datacenter
   * tags
     * **channel** = channel name
+    * **geohash** = station coordinates geohash
   * field
-    * **value** = latency value
+    * **value** = latency in seconds
   * timestamp
-* **delay** : time since last seedlink packet was received
+* **delay**: time since the last SeedLink packet was received
   * tags
     * **channel** = channel name (eg. FR.WLS.00.HHZ)
-    * **geohash** = station coordinates geohash formated
+    * **geohash** = station coordinates geohash
   * field
-    * **value** = latency value
+    * **value** = delay in seconds
   * timestamp
+
+The exporter creates the database and a `in_days` retention policy (`--keep` days),
+optionally dropping the previous database first (`--dropdb`).
 
 ## Dependencies
 
-* [obspy](https://github.com/obspy/obspy/wiki)
-* [python InfluxDB](https://github.com/influxdata/influxdb-python)
-* [geohash](https://pypi.org/project/python-geohash/)
-* [grafana](http://grafana.org) (with [worldmap-panel plugin](https://github.com/grafana/worldmap-panel))
+* [obspy](https://github.com/obspy/obspy/wiki) (>= 1.4, < 2)
+* [influxdb (1.x API client)](https://github.com/influxdata/influxdb-python)
+* [python-geohash](https://pypi.org/project/python-geohash/)
+* [lxml](https://lxml.de/)
+* [Grafana](http://grafana.org) 11.x, whose built-in geomap panel replaces the old
+  worldmap plugin
 
 ## Using docker
 
-A `docker-compose` is available to quickly setup influxdb and grafana.
-Use `docker-compose build` to make docker images.
+`docker-compose.yml` defines InfluxDB 1.8, Grafana 11.6.1 and three exporters:
+`sl2generic` (remote SeedLink server), `sl2local` (local SeedLink/FDSN servers) and
+`sl2raspberryshake` (RaspberryShake).
 
-### Data storage
+Exporters are grouped in Compose profiles so that only one runs at a time:
 
-If you are running this project for the first time, you have to create a
-*influxdb data docker volume* in order to keep your measurements between restarts:
+| Profile | Services |
+| --- | --- |
+| `generic` (default) | `sl2generic`, `grafana` |
+| `local` | `sl2local`, `grafana` |
+| `rshake` | `sl2raspberryshake`, `rshakegrafana` |
 
-```bash
-docker volume create --name=sl2influxdb_influxdb_data
-```
-
-### Start services
-
-#### For RaspberryShake
-
-This configuration is ready to be run, assuming your raspeberryshake is in you local
-network and reachable using *raspberryshake.local* address.
-
-To start all the containers (influxdb, seedlink fetcher and grafana):
+`influxdb` has no profile and always starts. The default profile is set in `.env`
+(`COMPOSE_PROFILES=generic`); `--profile` overrides it.
 
 ```bash
-docker-compose up -d rshakegrafana
+docker compose --profile '*' build    # build the three exporters once
+docker compose up -d                  # influxdb + sl2generic + grafana
+docker compose --profile local up -d  # influxdb + sl2local + grafana
+docker compose --profile rshake up -d # influxdb + sl2raspberryshake + rshakegrafana
 ```
 
-Check the logs to see if seedlink data is fetched without problem:
+`docker compose build` only builds the services of the active profile (`generic` by
+default); use `docker compose --profile '*' build` to prepare all of them.
+
+Profiles are exclusive when selected on the command line, but `up` does not stop
+containers from another profile that is already running. When switching, stop the
+previous exporter first, e.g. `docker compose stop sl2generic` before starting the
+`local` profile.
+
+Named volumes (`sl2influxdb_influxdb_data`, `sl2influxdb_grafana_data`, ...) are defined
+in the compose file and created automatically; measurements persist across restarts.
+`docker compose down -v` deletes them.
+
+### Configuration
+
+Each exporter service is configured through environment variables read by `run.sh`:
+
+* **SEEDLINK_SERVER** (required): SeedLink server host.
+* **SEEDLINK_PORT**: SeedLink server port (default `18000`).
+* **FDSN_WS_STATION_SERVER**: FDSN station server (default `RESIF`); used for geohash.
+* **SEEDLINK_STREAMS**: stream regexp list, without spaces.
+* **DB_NAME**: InfluxDB database (default `eost`).
+* **KEEP**: retention in days (default `2`).
+* **FLUSHTIME**: force a flush to InfluxDB after that many seconds without data.
+* **RECOVER**: set to any non-empty value to enable `--recover`.
+* **DROPDB**: set to any non-empty value to enable `--dropdb`.
+* **INFLUXDB_PORT_8086_TCP_ADDR** / **INFLUXDB_PORT_8086_TCP_PORT**: InfluxDB address.
+
+### Services
+
+#### RaspberryShake
+
+Ready to run when your RaspberryShake is reachable at `rs.local`:
 
 ```bash
-docker-compose logs -f sl2raspberryshake
+docker compose --profile rshake up -d
+docker compose logs -f sl2raspberryshake
 ```
 
-#### For Generic Seedlink Server
+#### Generic SeedLink server
 
-You need to customize the docker-compose.yml file to set properly this environement
-variables:
-
-* SEEDLINK_SERVER
-* FDSN_WS_STATION_SERVER
-* SEEDLINK_STREAMS (without space !!)
-
-Then, starts the container:
+This is the default profile. Set the environment variables above for the `sl2generic`
+service in `docker-compose.yml`, then:
 
 ```bash
-docker-compose up -d sl2generic
+docker compose up -d
+docker compose logs -f sl2generic
 ```
 
-To check the logs if seedlink data is fetched well:
+#### Local SeedLink/FDSN servers
+
+The `sl2local` service reads SeedLink and FDSN station servers exposed on the Docker
+host (`host.docker.internal:10002` and `:10003` by default). Adjust the environment
+variables in `docker-compose.yml` if they run elsewhere, then:
 
 ```bash
-docker-compose logs -f sl2generic
+docker compose --profile local up -d
+docker compose logs -f sl2local
 ```
 
-### Acces to grafana interface
+### Access to the Grafana interface
 
-```bash
-docker-compose up -d grafana
-```
+* the EOST dashboards: [http://localhost:3000](http://localhost:3000)
+* the RaspberryShake dashboards: [http://localhost:3001](http://localhost:3001)
 
-Some time it may be required to wait for grafana to start since some modules will be installed or upgraded.
-Have a look to the log file using :
-
-```bash
-docker-compose logs -f grafana
-```
-
-When upgrading grafana (eg: version 5 to 5.1 or later) it may be necessary to remove  and create again grafana volumes :
-```bash
-docker volume rm _grafana_volume_name_
-docker volume create --name=_grafana_volume_name_
-```
-At least removes `_grafana_volume_name_`, when starting containers `docker-compose` will tell you which volume is missing and it will give you the command line to create it.
-
-
-Then launch you preferred browser and go to
-[http://localhost:3000](http://localhost:3000), with:
-
-* user: admin
-* passwd : admin
+Both use `admin` / `admin`. Dashboards are provisioned from `dashboard/`
+(`rshake_provisioning/` for the RaspberryShake instance).
 
 ### Stop services
 
 ```bash
-docker-compose down -v
+docker compose down               # active profile only
+docker compose --profile '*' down # every profile
 ```
+
+`down` only removes the containers of the active profile; stopped containers from other
+profiles stay until `--profile '*' down`. Add `-v` to delete the data volumes as well.

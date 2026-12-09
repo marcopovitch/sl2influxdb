@@ -17,6 +17,7 @@ services:
 
 #---------------------------
   sl2raspberryshake:
+    profiles: ["rshake"]
     restart: always
     build:
       context: .
@@ -38,6 +39,7 @@ services:
       - EXTRA='--drop-db'
 
   sl2generic:
+    profiles: ["generic"]
     restart: always
     build:
       context: .
@@ -51,13 +53,14 @@ services:
       - SEEDLINK_SERVER=10.90.30.115
       - FDSN_WS_STATION_SERVER=http://10.90.30.115:8080
       # do not put space into SEEDLINK_STREAMS string !
-      - SEEDLINK_STREAMS=[('1T','.*','HHZ','.*'),('QM','.*','HHZ','.*'),('MT','.*','(HHZ|DHZ)','.*'),('FR','.*','(HHZ|EHZ|ELZ)','.*'),('AM','.*','(SHZ|EHZ)','.*'),('ND','.*','HHZ','.*'),('CL','.*','HHZ','.*'),('FR','.*','SHZ',''),('RA','.*','HNZ','00'),('RD','.*','BHZ','.*'),('G','.*','BHZ','.*'),('XX','.*','BHZ','.*'),('(SZ|RT|IG|RG)','.*','.*Z','.*')]
+      - SEEDLINK_STREAMS=[('1T','.*','HHZ','.*'),('QM','.*','HHZ','.*'),('MT','.*','(HHZ|DHZ)','.*'),('FR','.*','(HHZ|EHZ|ELZ)','.*'),('XP','.*','HHZ','.*'),('1K','.*','(SHZ|EHZ)','.*'),('AM','.*','(SHZ|EHZ)','.*'),('ND','.*','HHZ','.*'),('CL','.*','HHZ','.*'),('FR','.*','SHZ',''),('RA','.*','HNZ','00'),('RD','.*','BHZ','.*'),('G','.*','BHZ','.*'),('XX','.*','BHZ','.*'),('(SZ|RT|IG|RG)','.*','.*Z','.*')]
       - DB_NAME=eost
       - KEEP=1
       - RECOVER="yes"
       # - EXTRA='--drop-db'
 
   sl2local:
+    profiles: ["local"]
     restart: always
     build:
       context: .
@@ -83,6 +86,7 @@ services:
 #---------------------------
 
   grafana:
+    profiles: ["generic", "local"]
     image: grafana/grafana:11.6.1
     ports:
       - 3000:3000
@@ -96,6 +100,7 @@ services:
         condition: service_healthy
       sl2generic:
         condition: service_started
+        required: false
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=admin
@@ -103,6 +108,7 @@ services:
 
 
   rshakegrafana:
+    profiles: ["rshake"]
     image: grafana/grafana:11.6.1
     ports:
       - 3001:3000
@@ -116,6 +122,7 @@ services:
         condition: service_healthy
       sl2raspberryshake:
         condition: service_started
+        required: false
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=admin
