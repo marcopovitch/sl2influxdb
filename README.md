@@ -16,8 +16,7 @@ A `Dockerfile` and a `docker-compose.yml` are available [here](#using-docker).
 
 Detailed runtime workflow in the classic light theme: startup, streaming, export,
 offline-channel seeding, recovery and shutdown. A compact macro overview is available
-in [img/workflow-overview.svg](img/workflow-overview.svg). Generated from the source at
-commit `cf79844`.
+in [img/workflow-overview.svg](img/workflow-overview.svg).
 
 ## Install
 
